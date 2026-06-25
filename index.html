@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ID Cards</title>
+  <link rel="manifest" href="manifest.json" />
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js').catch(() => {});
+    }
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body {
+      background: #0f172a;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      overflow: hidden;
+      padding: 0;
+      margin: 0;
+    }
+    .stack-container {
+      position: relative;
+      width: 340px;
+      height: 220px;
+      margin: 0 auto;
+      cursor: pointer;
+    }
+    .card {
+      position: absolute;
+      width: 340px;
+      height: 200px;
+      border-radius: 20px;
+      left: 0;
+      transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+                  box-shadow 0.5s ease,
+                  opacity 0.4s ease;
+      will-change: transform;
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.45), 0 2px 8px rgba(0,0,0,0.3);
+    }
+    .card-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      padding: 28px 28px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .card-shine {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 60%);
+      pointer-events: none;
+      border-radius: 20px;
+    }
+    .card-name {
+      font-size: 22px;
+      font-weight: 700;
+      color: rgba(255,255,255,0.95);
+      letter-spacing: -0.3px;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.25);
+      line-height: 1.2;
+    }
+    .card-subtitle {
+      font-size: 13px;
+      color: rgba(255,255,255,0.6);
+      font-weight: 500;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .card-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .card-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.35);
+    }
+    .card-arrow {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .card-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+
+    /* Stacked positions */
+    .card[data-index="0"] { top: 0px; z-index: 5; transform: translateY(0px) scale(1); }
+    .card[data-index="1"] { top: 0px; z-index: 4; transform: translateY(12px) scale(0.97); opacity: 0.92; }
+    .card[data-index="2"] { top: 0px; z-index: 3; transform: translateY(22px) scale(0.94); opacity: 0.82; }
+    .card[data-index="3"] { top: 0px; z-index: 2; transform: translateY(30px) scale(0.91); opacity: 0.70; }
+    .card[data-index="4"] { top: 0px; z-index: 1; transform: translateY(36px) scale(0.88); opacity: 0.55; }
+
+    /* Expanded state — fan out */
+    .stack-container.expanded .card[data-index="0"] { transform: translateY(-290px) scale(1); opacity: 1; z-index: 5; }
+    .stack-container.expanded .card[data-index="1"] { transform: translateY(-140px) scale(1); opacity: 1; z-index: 4; }
+    .stack-container.expanded .card[data-index="2"] { transform: translateY(10px) scale(1); opacity: 1; z-index: 3; }
+    .stack-container.expanded .card[data-index="3"] { transform: translateY(160px) scale(1); opacity: 1; z-index: 2; }
+    .stack-container.expanded .card[data-index="4"] { transform: translateY(310px) scale(1); opacity: 1; z-index: 1; }
+
+    .tap-hint {
+      position: absolute;
+      bottom: -44px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(255,255,255,0.35);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      letter-spacing: 0.3px;
+      transition: opacity 0.3s;
+      pointer-events: none;
+    }
+    .stack-container.expanded .tap-hint { opacity: 0; }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0);
+      z-index: 0;
+      pointer-events: none;
+      transition: background 0.4s;
+    }
+    .overlay.active {
+      background: rgba(0,0,0,0.55);
+      pointer-events: all;
+    }
+
+    .close-btn {
+      position: fixed;
+      top: env(safe-area-inset-top, 16px);
+      right: 20px;
+      z-index: 100;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      backdrop-filter: blur(8px);
+      border: none;
+      color: white;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+      line-height: 1;
+    }
+    .close-btn.visible { opacity: 1; pointer-events: all; }
+
+    .open-card-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      padding: 6px 14px;
+      border-radius: 30px;
+      background: rgba(255,255,255,0.18);
+      color: rgba(255,255,255,0.9);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      letter-spacing: 0.2px;
+      border: 1px solid rgba(255,255,255,0.2);
+      transition: background 0.2s;
+    }
+    .open-card-btn:hover { background: rgba(255,255,255,0.28); }
+    .open-card-btn svg { width: 12px; height: 12px; }
+
+    /* Hide open button when stacked */
+    .stack-container:not(.expanded) .open-card-btn { display: none; }
+
+    .page-title {
+      position: fixed;
+      top: env(safe-area-inset-top, 20px);
+      left: 0; right: 0;
+      text-align: center;
+      color: rgba(255,255,255,0.5);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      pointer-events: none;
+    }
+
+    /* Scroll hint for expanded */
+    .expanded-wrapper {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+
+<div class="page-title">ID Cards</div>
+
+<div class="overlay" id="overlay"></div>
+
+<button class="close-btn" id="closeBtn" aria-label="Close">
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M1 1L13 13M13 1L1 13" stroke="white" stroke-width="2" stroke-linecap="round"/>
+  </svg>
+</button>
+
+<div class="stack-container" id="stack">
+
+  <!-- Card 0: Marcus -->
+  <div class="card" data-index="0" style="background: linear-gradient(135deg, #1a2a6c 0%, #1e3a8a 40%, #2563eb 100%);">
+    <div class="card-inner">
+      <div class="card-shine"></div>
+      <div>
+        <div class="card-subtitle">Identity Card</div>
+        <div class="card-name">Marcus Elian Tobias</div>
+      </div>
+      <div class="card-bottom">
+        <div>
+          <div class="card-dots">
+            <div class="card-dot"></div><div class="card-dot"></div><div class="card-dot"></div>
+            <span style="color:rgba(255,255,255,0.45);font-size:12px;margin-left:4px;font-weight:500;">MET-001</span>
+          </div>
+          <a class="open-card-btn" href="marcus.html">
+            Open Card
+            <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M1 6H11M11 6L6.5 1.5M11 6L6.5 10.5" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 8H12M12 8L8 4M12 8L8 12" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 1: Dominic -->
+  <div class="card" data-index="1" style="background: linear-gradient(135deg, #14532d 0%, #166534 40%, #16a34a 100%);">
+    <div class="card-inner">
+      <div class="card-shine"></div>
+      <div>
+        <div class="card-subtitle">Identity Card</div>
+        <div class="card-name">Dominic Aurelius Vega</div>
+      </div>
+      <div class="card-bottom">
+        <div>
+          <div class="card-dots">
+            <div class="card-dot"></div><div class="card-dot"></div><div class="card-dot"></div>
+            <span style="color:rgba(255,255,255,0.45);font-size:12px;margin-left:4px;font-weight:500;">DAV-002</span>
+          </div>
+          <a class="open-card-btn" href="dominic.html">
+            Open Card
+            <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M1 6H11M11 6L6.5 1.5M11 6L6.5 10.5" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 8H12M12 8L8 4M12 8L8 12" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 2: Leon -->
+  <div class="card" data-index="2" style="background: linear-gradient(135deg, #4c0519 0%, #881337 40%, #be123c 100%);">
+    <div class="card-inner">
+      <div class="card-shine"></div>
+      <div>
+        <div class="card-subtitle">Identity Card</div>
+        <div class="card-name">Leon Matthias Crow</div>
+      </div>
+      <div class="card-bottom">
+        <div>
+          <div class="card-dots">
+            <div class="card-dot"></div><div class="card-dot"></div><div class="card-dot"></div>
+            <span style="color:rgba(255,255,255,0.45);font-size:12px;margin-left:4px;font-weight:500;">LMC-003</span>
+          </div>
+          <a class="open-card-btn" href="leon.html">
+            Open Card
+            <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M1 6H11M11 6L6.5 1.5M11 6L6.5 10.5" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 8H12M12 8L8 4M12 8L8 12" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 3: Seraphina -->
+  <div class="card" data-index="3" style="background: linear-gradient(135deg, #2e1065 0%, #4c1d95 40%, #7c3aed 100%);">
+    <div class="card-inner">
+      <div class="card-shine"></div>
+      <div>
+        <div class="card-subtitle">Identity Card</div>
+        <div class="card-name">Seraphina Joy Navarro</div>
+      </div>
+      <div class="card-bottom">
+        <div>
+          <div class="card-dots">
+            <div class="card-dot"></div><div class="card-dot"></div><div class="card-dot"></div>
+            <span style="color:rgba(255,255,255,0.45);font-size:12px;margin-left:4px;font-weight:500;">SJN-004</span>
+          </div>
+          <a class="open-card-btn" href="seraphina.html">
+            Open Card
+            <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M1 6H11M11 6L6.5 1.5M11 6L6.5 10.5" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 8H12M12 8L8 4M12 8L8 12" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 4: Celeste -->
+  <div class="card" data-index="4" style="background: linear-gradient(135deg, #292524 0%, #44403c 40%, #a16207 100%);">
+    <div class="card-inner">
+      <div class="card-shine"></div>
+      <div>
+        <div class="card-subtitle">Identity Card</div>
+        <div class="card-name">Celeste Vivienne Osei</div>
+      </div>
+      <div class="card-bottom">
+        <div>
+          <div class="card-dots">
+            <div class="card-dot"></div><div class="card-dot"></div><div class="card-dot"></div>
+            <span style="color:rgba(255,255,255,0.45);font-size:12px;margin-left:4px;font-weight:500;">CVO-005</span>
+          </div>
+          <a class="open-card-btn" href="celeste.html">
+            Open Card
+            <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M1 6H11M11 6L6.5 1.5M11 6L6.5 10.5" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
+        </div>
+        <div class="card-arrow">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 8H12M12 8L8 4M12 8L8 12" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tap-hint">Tap to expand cards</div>
+</div>
+
+<script>
+  const stack = document.getElementById('stack');
+  const overlay = document.getElementById('overlay');
+  const closeBtn = document.getElementById('closeBtn');
+  let expanded = false;
+
+  function expand() {
+    expanded = true;
+    stack.classList.add('expanded');
+    overlay.classList.add('active');
+    closeBtn.classList.add('visible');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function collapse() {
+    expanded = false;
+    stack.classList.remove('expanded');
+    overlay.classList.remove('active');
+    closeBtn.classList.remove('visible');
+    document.body.style.overflow = '';
+  }
+
+  stack.addEventListener('click', function(e) {
+    if (e.target.closest('.open-card-btn')) return;
+    if (!expanded) {
+      expand();
+    }
+  });
+
+  overlay.addEventListener('click', collapse);
+  closeBtn.addEventListener('click', collapse);
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && expanded) collapse();
+  });
+</script>
+</body>
+</html>
