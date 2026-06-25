@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marcus Elian Tobias — ID Card</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      background: #0f172a;
+      min-height: 100vh;
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(16px, 4vw, 32px) clamp(12px, 3vw, 24px);
+      overflow-x: hidden;
+    }
+
+    #nfc-overlay {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: all;
+    }
+    #nfc-overlay.hidden { display: none; }
+
+    .ripple-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.55);
+      width: 18vw; height: 18vw;
+      opacity: 0;
+      transform: scale(1);
+    }
+    .ripple-ring.r1 { animation: ripple 600ms ease-out 0ms both; }
+    .ripple-ring.r2 { animation: ripple 600ms ease-out 140ms both; }
+    .ripple-ring.r3 { animation: ripple 600ms ease-out 280ms both; }
+
+    @keyframes ripple {
+      0%   { opacity: 0.7; transform: scale(1); }
+      100% { opacity: 0;   transform: scale(4.5); }
+    }
+
+    @keyframes nfc-pulse {
+      0%, 100% { transform: scale(1);    opacity: 0.6; }
+      50%       { transform: scale(1.08); opacity: 0.9; }
+    }
+
+    #card-wrapper {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .id-card {
+      width: clamp(300px, 88vw, 420px);
+      max-height: 88vh;
+      border-radius: 24px;
+      background: linear-gradient(135deg, #071540 0%, #1a3a7a 52%, #0c2260 100%);
+      box-shadow:
+        0 32px 80px rgba(13,33,81,0.75),
+        inset 0 0 0 1px rgba(255,255,255,0.10),
+        inset 0 0 20px 0 rgba(255,255,255,0.08);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .id-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 55%;
+      background: linear-gradient(160deg, rgba(255,255,255,0.13) 0%, transparent 100%);
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .id-card::after {
+      content: '';
+      position: absolute;
+      width: 55vw; height: 55vw;
+      max-width: 280px; max-height: 280px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.055) 0%, transparent 70%);
+      top: -12vw; right: -12vw;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .card-body {
+      padding: clamp(20px, 5.5vw, 32px);
+      position: relative;
+      z-index: 1;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      margin-bottom: clamp(16px, 4vw, 24px);
+    }
+    .card-issuer {
+      font-size: clamp(10px, 2.5vw, 12px);
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.5);
+      text-align: right;
+      line-height: 1.5;
+    }
+
+    .card-profile {
+      display: flex;
+      align-items: center;
+      gap: clamp(12px, 3.5vw, 18px);
+      margin-bottom: clamp(18px, 4.5vw, 28px);
+    }
+    .card-photo {
+      width: clamp(64px, 18vw, 88px);
+      height: clamp(64px, 18vw, 88px);
+      border-radius: 50%;
+      flex-shrink: 0;
+      overflow: hidden;
+      background: rgba(255,255,255,0.1);
+      border: 2px solid rgba(255,255,255,0.2);
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card-photo img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      display: block;
+    }
+    .card-photo-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .card-name {
+      font-size: clamp(18px, 4.5vw, 24px);
+      font-weight: 800;
+      color: rgba(255,255,255,0.97);
+      letter-spacing: -0.5px;
+      line-height: 1.1;
+      margin-bottom: 5px;
+    }
+    .card-id-label {
+      font-size: clamp(9px, 2.2vw, 11px);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.42);
+    }
+
+    .card-divider {
+      height: 1px;
+      background: rgba(255,255,255,0.3);
+      margin-bottom: clamp(16px, 4vw, 22px);
+    }
+
+    .fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: clamp(14px, 3.5vw, 20px) clamp(8px, 2vw, 14px);
+      margin-bottom: clamp(18px, 4.5vw, 28px);
+    }
+    .field-label {
+      font-size: clamp(10px, 2.5vw, 13px);
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.4);
+      margin-bottom: 3px;
+    }
+    .field-value {
+      font-size: clamp(14px, 3.5vw, 18px);
+      font-weight: 600;
+      color: rgba(255,255,255,0.92);
+      line-height: 1.2;
+    }
+    .field-full { grid-column: 1 / -1; }
+
+    .card-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .card-nfc {
+      width: clamp(22px, 5.5vw, 30px);
+      height: clamp(22px, 5.5vw, 30px);
+      opacity: 0.6;
+      animation: nfc-pulse 2s ease-in-out infinite;
+    }
+    .card-valid {
+      font-size: clamp(10px, 2.5vw, 12px);
+      color: rgba(255,255,255,0.5);
+      letter-spacing: 0.15em;
+    }
+
+    .stagger { opacity: 0; }
+    .stagger.visible { transition: opacity 0.35s ease, transform 0.35s ease; opacity: 1; transform: none !important; }
+  </style>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('service-worker.js').catch(() => {});
+      });
+    }
+  </script>
+</head>
+<body>
+
+  <div id="nfc-overlay" class="hidden">
+    <div class="ripple-ring r1"></div>
+    <div class="ripple-ring r2"></div>
+    <div class="ripple-ring r3"></div>
+  </div>
+
+  <div id="card-wrapper">
+    <div class="id-card">
+      <div class="card-body">
+
+        <div class="card-top stagger">
+          <div class="card-issuer">San Pablo City<br>Digital ID</div>
+        </div>
+
+        <div class="card-profile stagger">
+          <div class="card-photo">
+            <img src="marcus-photo.jpg" alt="Marcus Elian Tobias"
+              onerror="this.style.display='none';this.parentElement.querySelector('.card-photo-svg').style.display='flex';" />
+            <svg class="card-photo-svg" style="display:none;width:44px;height:44px;flex-shrink:0;" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="22" cy="17" r="9" fill="rgba(255,255,255,0.35)"/>
+              <ellipse cx="22" cy="38" rx="14" ry="9" fill="rgba(255,255,255,0.25)"/>
+            </svg>
+          </div>
+          <div class="card-photo-info">
+            <div class="card-name">Marcus Elian Tobias</div>
+            <div class="card-id-label">Personal Identification Card</div>
+          </div>
+        </div>
+
+        <div class="card-divider"></div>
+
+        <div class="fields">
+          <div class="stagger">
+            <div class="field-label">Age</div>
+            <div class="field-value">27</div>
+          </div>
+          <div class="stagger">
+            <div class="field-label">Gender</div>
+            <div class="field-value">Male</div>
+          </div>
+          <div class="field-full stagger">
+            <div class="field-label">Address</div>
+            <div class="field-value">Jose Rizal Avenue, San Pablo City, Laguna</div>
+          </div>
+        </div>
+
+        <div class="card-bottom stagger">
+          <svg class="card-nfc" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6">
+            <path d="M20 12a8 8 0 0 1-8 8M4 12a8 8 0 0 1 8-8"/>
+            <path d="M17 12a5 5 0 0 1-5 5M7 12a5 5 0 0 1 5-5"/>
+            <circle cx="12" cy="12" r="1.5" fill="white" stroke="none"/>
+          </svg>
+          <div class="card-valid">NFC Digital ID</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var overlay    = document.getElementById('nfc-overlay');
+      var card       = document.getElementById('card-wrapper');
+      var staggerEls = Array.from(document.querySelectorAll('.stagger'));
+
+      var ref  = document.referrer;
+      var type = (performance && performance.navigation) ? performance.navigation.type : -1;
+      var isNFC = (ref === '' || ref == null) &&
+                  type === 0 &&
+                  !ref.includes('index');
+
+      function showAll() {
+        staggerEls.forEach(function (el) { el.classList.add('visible'); });
+      }
+
+      if (!isNFC) {
+        overlay.classList.add('hidden');
+        showAll();
+        return;
+      }
+
+      card.style.opacity   = '0';
+      card.style.transform = 'translateY(60px)';
+      overlay.classList.remove('hidden');
+
+      var skipped = false;
+      function skipAnim() {
+        if (skipped) return;
+        skipped = true;
+        overlay.classList.add('hidden');
+        card.style.transition = 'none';
+        card.style.opacity    = '1';
+        card.style.transform  = 'none';
+        showAll();
+      }
+      document.addEventListener('pointerdown', skipAnim, { once: true });
+
+      setTimeout(function () {
+        if (skipped) return;
+        overlay.classList.add('hidden');
+        card.style.transition = 'opacity 0.4s ease-out, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1)';
+        card.style.opacity    = '1';
+        card.style.transform  = 'translateY(0)';
+        staggerEls.forEach(function (el, i) {
+          el.style.transform = 'translateY(10px)';
+          setTimeout(function () {
+            if (skipped) return;
+            el.classList.add('visible');
+          }, i * 80);
+        });
+      }, 750);
+
+    })();
+  </script>
+
+</body>
+</html>
